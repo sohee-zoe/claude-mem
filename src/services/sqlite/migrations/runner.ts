@@ -38,6 +38,7 @@ export class MigrationRunner {
     this.dropWorkerPidColumn();
     this.createServerOwnedTables();
     this.rebuildPendingMessagesForFinalQueueSchema();
+    this.createCodexDeferredEventsTable();
   }
 
   private initializeSchema(): void {
@@ -1124,5 +1125,40 @@ export class MigrationRunner {
       }
       throw new Error(`Migration 34 failed: ${String(error)}`);
     }
+  }
+
+  private createCodexDeferredEventsTable(): void {
+    const applied = this.db.prepare('SELECT version FROM schema_versions WHERE version = ?').get(35) as SchemaVersion | undefined;
+    if (applied) return;
+
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS codex_deferred_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        content_session_id TEXT NOT NULL,
+        event_type TEXT NOT NULL CHECK(event_type IN ('observation', 'summarize')),
+        tool_use_id TEXT,
+        tool_name TEXT,
+        tool_input TEXT,
+        tool_response TEXT,
+        last_assistant_message TEXT,
+        cwd TEXT,
+        project TEXT,
+        agent_id TEXT,
+        agent_type TEXT,
+        platform_source TEXT NOT NULL DEFAULT 'codex',
+        created_at_epoch INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'processing'))
+      )
+    `);
+    this.db.run('CREATE INDEX IF NOT EXISTS idx_codex_deferred_status ON codex_deferred_events(status, created_at_epoch)');
+    this.db.run('CREATE INDEX IF NOT EXISTS idx_codex_deferred_session ON codex_deferred_events(content_session_id)');
+    this.db.run(`
+      CREATE UNIQUE INDEX IF NOT EXISTS ux_codex_deferred_tool
+      ON codex_deferred_events(content_session_id, tool_use_id)
+      WHERE tool_use_id IS NOT NULL
+    `);
+
+    this.db.prepare('INSERT OR IGNORE INTO schema_versions (version, applied_at) VALUES (?, ?)').run(35, new Date().toISOString());
+    logger.debug('DB', 'Created codex_deferred_events table (migration 35)');
   }
 }

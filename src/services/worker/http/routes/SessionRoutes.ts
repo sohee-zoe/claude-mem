@@ -237,6 +237,30 @@ export class SessionRoutes extends BaseRouteHandler {
       toolUseId,
     } = req.body;
 
+    const normalizedPlatformSource = normalizePlatformSource(platformSource);
+    const codexMode = SettingsDefaultsManager.get('CLAUDE_MEM_CODEX_MODE');
+
+    if (normalizedPlatformSource === 'codex') {
+      if (codexMode === 'false') {
+        res.json({ status: 'skipped', reason: 'codex_disabled' });
+        return;
+      }
+      if (codexMode === 'defer') {
+        this.dbManager.getCodexDeferredStore().enqueueObservation({
+          contentSessionId,
+          toolUseId: typeof tool_use_id === 'string' ? tool_use_id : (typeof toolUseId === 'string' ? toolUseId : undefined),
+          toolName: tool_name,
+          toolInput: tool_input,
+          toolResponse: tool_response,
+          cwd,
+          agentId,
+          agentType,
+        });
+        res.json({ status: 'deferred' });
+        return;
+      }
+    }
+
     const result = await ingestObservation({
       contentSessionId,
       toolName: tool_name,
@@ -269,6 +293,26 @@ export class SessionRoutes extends BaseRouteHandler {
     if (agentId) {
       res.json({ status: 'skipped', reason: 'subagent_context' });
       return;
+    }
+
+    const codexMode = SettingsDefaultsManager.get('CLAUDE_MEM_CODEX_MODE');
+    if (platformSource === 'codex') {
+      if (codexMode === 'false') {
+        res.json({ status: 'skipped', reason: 'codex_disabled' });
+        return;
+      }
+      if (codexMode === 'defer') {
+        const cleanedMsg = last_assistant_message
+          ? stripMemoryTagsFromPrompt(String(last_assistant_message))
+          : undefined;
+        this.dbManager.getCodexDeferredStore().enqueueSummarize({
+          contentSessionId,
+          lastAssistantMessage: cleanedMsg,
+          cwd: req.body.cwd,
+        });
+        res.json({ status: 'deferred' });
+        return;
+      }
     }
 
     const store = this.dbManager.getSessionStore();
