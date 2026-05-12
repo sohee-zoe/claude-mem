@@ -21,6 +21,15 @@ function commandHooksFrom(relativePath: string): string[] {
   );
 }
 
+function commandHooksForEvent(relativePath: string, eventName: string): string[] {
+  const parsed = readJson(relativePath);
+  return (parsed.hooks?.[eventName] ?? []).flatMap((matcher: any) =>
+    (matcher.hooks ?? [])
+      .filter((hook: any) => hook.type === 'command')
+      .map((hook: any) => String(hook.command ?? ''))
+  );
+}
+
 function mcpStartupCommandFrom(relativePath: string): string {
   const parsed = readJson(relativePath);
   return parsed.mcpServers['mcp-search'].args[1];
@@ -162,6 +171,26 @@ describe('Plugin Distribution - Startup Root Resolution', () => {
       expect(command.indexOf('$_C/plugins/cache/thedotmack/claude-mem')).toBeLessThan(
         command.indexOf('$_C/plugins/marketplaces/thedotmack/plugin')
       );
+    }
+  });
+
+  it('Codex AI hooks can be disabled without disabling context hooks (#2431)', () => {
+    const guard = '[ "${CLAUDE_MEM_CODEX_AI_HOOKS:-true}" = "false" ] && exit 0;';
+
+    for (const command of commandHooksForEvent('plugin/hooks/codex-hooks.json', 'PostToolUse')) {
+      expect(command).toStartWith(guard);
+      expect(command).toContain('hook codex observation');
+    }
+
+    for (const command of commandHooksForEvent('plugin/hooks/codex-hooks.json', 'Stop')) {
+      expect(command).toStartWith(guard);
+      expect(command).toContain('hook codex summarize');
+    }
+
+    for (const eventName of ['SessionStart', 'UserPromptSubmit', 'PreToolUse']) {
+      for (const command of commandHooksForEvent('plugin/hooks/codex-hooks.json', eventName)) {
+        expect(command).not.toContain('CLAUDE_MEM_CODEX_AI_HOOKS');
+      }
     }
   });
 
