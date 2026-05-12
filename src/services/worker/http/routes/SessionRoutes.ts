@@ -15,14 +15,19 @@ import { BaseRouteHandler } from '../BaseRouteHandler.js';
 import { SessionEventBroadcaster } from '../../events/SessionEventBroadcaster.js';
 import { PrivacyCheckValidator } from '../../validation/PrivacyCheckValidator.js';
 import { SettingsDefaultsManager } from '../../../../shared/SettingsDefaultsManager.js';
-import { USER_SETTINGS_PATH } from '../../../../shared/paths.js';
+import { USER_SETTINGS_PATH, resolveDataDir } from '../../../../shared/paths.js';
 import { getProjectContext } from '../../../../utils/project-name.js';
 import { normalizePlatformSource } from '../../../../shared/platform-source.js';
 import { handleGeneratorExit } from '../../session/GeneratorExitHandler.js';
 import { SessionCompletionHandler } from '../../session/SessionCompletionHandler.js';
 import { getUptimeSeconds } from '../../../../shared/uptime.js';
+import { join } from 'path';
 
 const MAX_USER_PROMPT_BYTES = 256 * 1024;
+
+function getCodexMode(): string {
+  return SettingsDefaultsManager.loadFromFile(join(resolveDataDir(), 'settings.json')).CLAUDE_MEM_CODEX_MODE;
+}
 
 export class SessionRoutes extends BaseRouteHandler {
   constructor(
@@ -238,7 +243,7 @@ export class SessionRoutes extends BaseRouteHandler {
     } = req.body;
 
     const normalizedPlatformSource = normalizePlatformSource(platformSource);
-    const codexMode = SettingsDefaultsManager.get('CLAUDE_MEM_CODEX_MODE');
+    const codexMode = getCodexMode();
 
     if (normalizedPlatformSource === 'codex') {
       if (codexMode === 'false') {
@@ -295,7 +300,7 @@ export class SessionRoutes extends BaseRouteHandler {
       return;
     }
 
-    const codexMode = SettingsDefaultsManager.get('CLAUDE_MEM_CODEX_MODE');
+    const codexMode = getCodexMode();
     if (platformSource === 'codex') {
       if (codexMode === 'false') {
         res.json({ status: 'skipped', reason: 'codex_disabled' });

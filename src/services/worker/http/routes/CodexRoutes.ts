@@ -23,15 +23,17 @@ export class CodexRoutes extends BaseRouteHandler {
       return;
     }
 
-    logger.info('CODEX-DEFER', `Draining ${events.length} deferred Codex events`);
+    logger.info('QUEUE', `Draining ${events.length} deferred Codex events`);
 
     let replayed = 0;
     let failed = 0;
 
     for (const event of events) {
       try {
+        let result: Awaited<ReturnType<typeof ingestObservation>> | Awaited<ReturnType<typeof ingestSummary>> | undefined;
+
         if (event.event_type === 'observation' && event.tool_name) {
-          await ingestObservation({
+          result = await ingestObservation({
             contentSessionId: event.content_session_id,
             toolName: event.tool_name,
             toolInput: event.tool_input ? JSON.parse(event.tool_input) : undefined,
@@ -43,7 +45,7 @@ export class CodexRoutes extends BaseRouteHandler {
             toolUseId: event.tool_use_id ?? undefined,
           });
         } else if (event.event_type === 'summarize') {
-          await ingestSummary({
+          result = await ingestSummary({
             kind: 'queue',
             contentSessionId: event.content_session_id,
             lastAssistantMessage: event.last_assistant_message ?? undefined,
@@ -51,11 +53,17 @@ export class CodexRoutes extends BaseRouteHandler {
             cwd: event.cwd ?? undefined,
           });
         }
+
+        if (!result?.ok) {
+          failed++;
+          continue;
+        }
+
         store.delete(event.id);
         replayed++;
       } catch (err) {
         logger.error(
-          'CODEX-DEFER',
+          'QUEUE',
           `Failed to replay event ${event.id}`,
           {},
           err instanceof Error ? err : new Error(String(err))
@@ -64,7 +72,7 @@ export class CodexRoutes extends BaseRouteHandler {
       }
     }
 
-    logger.info('CODEX-DEFER', `Drain complete | replayed=${replayed} failed=${failed}`);
+    logger.info('QUEUE', `Drain complete | replayed=${replayed} failed=${failed}`);
     res.json({ drained: events.length, replayed, failed });
   });
 }

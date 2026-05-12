@@ -66,7 +66,7 @@ export class CodexDeferredStore {
     );
 
     if (result.changes > 0) {
-      logger.debug('CODEX-DEFER', `Enqueued observation | session=${input.contentSessionId} | tool=${input.toolName}`);
+      logger.debug('QUEUE', `Enqueued observation | session=${input.contentSessionId} | tool=${input.toolName}`);
       return result.lastInsertRowid as number;
     }
     return 0;
@@ -89,7 +89,7 @@ export class CodexDeferredStore {
       now,
     );
 
-    logger.debug('CODEX-DEFER', `Enqueued summarize | session=${input.contentSessionId}`);
+    logger.debug('QUEUE', `Enqueued summarize | session=${input.contentSessionId}`);
     return result.lastInsertRowid as number;
   }
 
@@ -128,7 +128,7 @@ export class CodexDeferredStore {
       "UPDATE codex_deferred_events SET status = 'pending' WHERE status = 'processing'"
     ).run();
     if (result.changes > 0) {
-      logger.debug('CODEX-DEFER', `Reset ${result.changes} processing events to pending`);
+      logger.debug('QUEUE', `Reset ${result.changes} processing events to pending`);
     }
     return result.changes;
   }
